@@ -4,11 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <title>はねひこうき グライダー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body { width:100%; height:100%; overflow:hidden; touch-action:none; background:#8fd0f2;
-    font-family:"BIZ UDPGothic","Hiragino Maru Gothic ProN",sans-serif; user-select:none; -webkit-user-select:none; }
+  html,body { width:100%; height:100%; overflow:hidden; touch-action:none; overscroll-behavior:none;
+    background:#8fd0f2; font-family:"BIZ UDPGothic","Hiragino Maru Gothic ProN",sans-serif;
+    user-select:none; -webkit-user-select:none; -webkit-text-size-adjust:100%; }
   canvas { display:block; }
   #ui { position:fixed; inset:0; pointer-events:none; }
 
@@ -16,11 +23,16 @@
     color:#fff; text-shadow:0 2px 4px rgba(0,60,110,.5); font-weight:bold; line-height:1.55; font-size:16px; }
   #predBadge { display:inline-block; margin-top:4px; padding:2px 12px; border-radius:999px;
     background:rgba(255,255,255,.9); color:#333; font-size:15px; }
+  #ringHud { position:absolute; right:14px; bottom:calc(30px + env(safe-area-inset-bottom));
+    color:#fff; text-shadow:0 2px 6px rgba(0,60,110,.6); font-weight:bold; font-size:15px;
+    text-align:center; line-height:1.3; display:none; }
+  #ringHud .big { font-size:30px; }
   #stageLabel { position:absolute; top:calc(10px + env(safe-area-inset-top)); right:70px;
     color:#fff; text-shadow:0 2px 4px rgba(0,60,110,.5); font-weight:bold; font-size:16px; text-align:right; }
   #restartBtn { position:absolute; top:calc(8px + env(safe-area-inset-top)); right:12px;
     width:48px; height:48px; border-radius:50%; border:none; background:rgba(255,255,255,.85);
-    font-size:24px; color:#2b6fb0; pointer-events:auto; box-shadow:0 2px 6px rgba(0,40,80,.3); }
+    font-size:24px; color:#2b6fb0; pointer-events:auto; box-shadow:0 2px 6px rgba(0,40,80,.3);
+    touch-action:manipulation; }
 
   #msg { position:absolute; top:24%; left:0; right:0; text-align:center; color:#fff;
     font-weight:bold; text-shadow:0 3px 8px rgba(0,50,100,.55); padding:0 20px; }
@@ -38,17 +50,12 @@
 
   #stickZone { position:absolute; left:26px; bottom:calc(26px + env(safe-area-inset-bottom));
     width:158px; height:158px; border-radius:50%; background:rgba(255,255,255,.18);
-    border:3px solid rgba(255,255,255,.5); pointer-events:auto; }
+    border:3px solid rgba(255,255,255,.5); pointer-events:auto; touch-action:none; }
   #stickNub { position:absolute; left:50%; top:50%; width:66px; height:66px; border-radius:50%;
     background:rgba(255,255,255,.85); box-shadow:0 3px 8px rgba(0,40,80,.35); transform:translate(-50%,-50%); }
   #stickHint { position:absolute; width:100%; text-align:center; top:-26px; color:#fff;
     font-size:13px; font-weight:bold; text-shadow:0 1px 3px rgba(0,50,100,.5); }
 
-  #brakeBtn { position:absolute; right:26px; bottom:calc(34px + env(safe-area-inset-bottom));
-    width:120px; height:120px; border-radius:50%; pointer-events:auto;
-    background:rgba(255,120,90,.88); border:4px solid rgba(255,255,255,.7);
-    color:#fff; font-size:20px; font-weight:bold; font-family:inherit; box-shadow:0 4px 10px rgba(120,30,10,.35); }
-  #brakeBtn.on { background:rgba(220,60,30,1); transform:scale(.94); }
 
   .panel { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
     background:rgba(255,255,255,.96); border-radius:26px; padding:28px 34px; text-align:center;
@@ -59,37 +66,61 @@
   .panel p { font-size:16px; color:#445; margin:8px 0; line-height:1.7; }
   .panel button { margin-top:14px; padding:16px 34px; font-size:20px; font-weight:bold;
     border:none; border-radius:999px; background:#2b9fe0; color:#fff; font-family:inherit;
-    box-shadow:0 4px 0 #1c78ad; min-width:200px; min-height:56px; }
+    box-shadow:0 4px 0 #1c78ad; min-width:200px; min-height:56px; touch-action:manipulation; }
   .panel button:active { transform:translateY(3px); box-shadow:0 1px 0 #1c78ad; }
   #titlePlane { font-size:64px; }
   #errBox { position:fixed; left:8px; bottom:8px; right:8px; display:none; background:rgba(180,30,30,.92);
     color:#fff; font-size:12px; padding:8px 10px; border-radius:8px; z-index:99; pointer-events:none; }
 </style>
+<script>
+/* ---- iPad Safari: ダブルタップ拡大・ピンチズームの完全防止 ---- */
+(function(){
+  ['gesturestart','gesturechange','gestureend'].forEach(function(t){
+    document.addEventListener(t, function(e){ e.preventDefault(); }, { passive:false });
+  });
+  document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive:false });
+  // 2本指以上のtouchmove(ピンチ・バウンススクロール)を無効化
+  document.addEventListener('touchmove', function(e){
+    if (e.touches.length > 1) e.preventDefault();
+  }, { passive:false });
+  // 300ms以内 かつ 近い位置での連続タップ(=ダブルタップ)をブロック
+  var lastEnd = 0, lastX = -999, lastY = -999;
+  document.addEventListener('touchend', function(e){
+    var now = Date.now();
+    var t = e.changedTouches && e.changedTouches[0];
+    var x = t ? t.clientX : -999, y = t ? t.clientY : -999;
+    var near = Math.abs(x - lastX) < 40 && Math.abs(y - lastY) < 40;
+    if (now - lastEnd <= 300 && near) e.preventDefault();
+    lastEnd = now; lastX = x; lastY = y;
+  }, { passive:false });
+})();
+</script>
 <script type="importmap">
 {
   "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
     "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
   }
 }
 </script>
 </head>
 <body>
+<!-- build: 2026-08-30 camera-fix -->
 <div id="ui">
   <div id="hud"></div>
   <div id="stageLabel"></div>
+  <div id="ringHud"></div>
   <button id="restartBtn">↺</button>
   <div id="msg"><div id="msgMain"></div><div id="msgSub"></div></div>
   <div id="lights"><div class="light" id="l1"></div><div class="light" id="l2"></div><div class="light" id="l3"></div></div>
   <div id="goText">GO!</div>
   <div id="stickZone"><div id="stickHint">そうさ</div><div id="stickNub"></div></div>
-  <button id="brakeBtn">ブレーキ</button>
 
   <div class="panel" id="titlePanel">
     <div id="titlePlane">🛩️</div>
     <h1>はねひこうき グライダー</h1>
-    <p>ジャンプだいから とびだして<br>てんすうの たかい エリアに ちゃくちしよう!</p>
-    <p style="font-size:14px;color:#778">スティック: ゆっくり きたい そうさ<br>ブレーキ: へらして ちかくに おりる<br>したの まるい よそうマーカーを 見て ねらおう<br>(キーボード: やじるし + スペース)</p>
+    <p>ジャンプだいから とびだして<br>わっかを くぐって とおくへ ちゃくち!</p>
+    <p style="font-size:14px;color:#778">スティック: きたいを うごかす<br>そらの わっかを くぐると ボーナス!<br>したの まるい よそうマーカーで ちゃくちを ねらおう<br>(キーボード: やじるし)</p>
     <button id="startBtn">タップして スタート</button>
   </div>
 
@@ -144,8 +175,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 380, 1300);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 0.1, 2600);
-camera.position.set(0, 120, 210);
+// near/far比を小さくして深度バッファ精度を確保(z-fighting対策)
+// near=0.1 だと 300m 先の分解能が 54mm しかなく、地面上の薄い板が激しくちらつく
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth/window.innerHeight, 1.0, 2000);
+camera.position.set(0, 140, 200);
 
 scene.add(new THREE.HemisphereLight(0xcfe8ff, 0x7a9b55, 1.05));
 const sun = new THREE.DirectionalLight(0xfff2d8, 1.15);
@@ -177,7 +210,7 @@ function inCorridor(x,z){ return Math.abs(x) < CORRIDOR.xHalf && z < CORRIDOR.zN
     const m=new THREE.Mesh(patchGeo,patchMat);
     const r=4+Math.random()*18; m.scale.set(r, r*(0.5+Math.random()*0.5), 1);
     m.rotation.x=-Math.PI/2; m.rotation.z=Math.random()*Math.PI;
-    m.position.set(x,0.02,z); scene.add(m);
+    m.position.set(x, 0.12 + Math.random()*0.06, z); scene.add(m); // 個体ごとに高さをずらしcoplanar競合を回避
   }
 }
 function addMountain(x,z,h,col){
@@ -222,54 +255,124 @@ const clouds=[];
 // ============================================================
 //  スコアエリア(帯状。中央が高得点)
 // ============================================================
-// zNear は手前(0寄り), zFar は奥。points と色。
+// zNear は手前(0寄り)、zFar は奥。基礎点は奥ほど高い。
+// 毎回ランダムに1帯だけ「ボーナス帯」になり、点数が2倍になる。
 const BANDS = [
-  { zNear:-100, zFar:-160, pts:10,  col:'#5cbf6a' },
-  { zNear:-160, zFar:-215, pts:30,  col:'#8fd94f' },
-  { zNear:-215, zFar:-265, pts:50,  col:'#ffd23e' },
-  { zNear:-265, zFar:-315, pts:100, col:'#ff5647' }, // ← ど真ん中
-  { zNear:-315, zFar:-365, pts:50,  col:'#ffd23e' },
-  { zNear:-365, zFar:-420, pts:30,  col:'#8fd94f' },
-  { zNear:-420, zFar:-480, pts:10,  col:'#5cbf6a' },
+  { zNear:-130, zFar:-190, base:10 },
+  { zNear:-190, zFar:-245, base:20 },
+  { zNear:-245, zFar:-300, base:30 },
+  { zNear:-300, zFar:-355, base:40 },
+  { zNear:-355, zFar:-400, base:50 },
+  { zNear:-400, zFar:-445, base:60 },
+  { zNear:-445, zFar:-500, base:70 },
 ];
-const BAND_HALF_W = 46;
-const SWEET_Z = (BANDS[3].zNear + BANDS[3].zFar)/2;
+// 3列。左右列は点数1.5倍(横に寄せるリスクの見返り)
+const COL_X = [-30, 0, 30];
+const COL_MUL = [1.5, 1.0, 1.5];
+const COL_HALF_W = 14;        // 各列の半幅
+const BAND_HALF_W = 46;       // 白マット全体の半幅
+let bonusIndex = 0;           // ボーナス帯の添字(ステージごとに抽選)
 
-function makeBandTexture(pts, col){
+// 基礎点 × 列倍率 × ボーナス。表示も採点もこの値を使う。
+// ボーナスは単純な2倍だと手前の帯に当たったとき「奥の通常帯より低い」ことが起きるので、
+// 最奥の基礎点を上回るように下駄(BONUS_FLOOR)を履かせる。
+const BONUS_FLOOR = 80;
+function zonePoints(bandIdx, colIdx){
+  const b=BANDS[bandIdx];
+  let p=b.base;
+  if(bandIdx===bonusIndex) p=Math.max(p*2, BONUS_FLOOR);
+  p*=COL_MUL[colIdx];
+  return Math.round(p/5)*5;   // 5点刻みに丸める
+}
+function bandColor(bandIdx){
+  // 基礎点が高いほど暖色。ボーナスは金色
+  if(bandIdx===bonusIndex) return '#ffc419';
+  const t=bandIdx/(BANDS.length-1);
+  const cols=['#5cbf6a','#7ecb55','#a8d244','#c9d23c','#e8c437','#f4a63a','#f4803a'];
+  return cols[Math.round(t*(cols.length-1))];
+}
+
+function makeBandTexture(pts, col, bonus){
   const c=document.createElement('canvas'); c.width=512; c.height=256;
   const x=c.getContext('2d');
   x.fillStyle=col; x.fillRect(0,0,512,256);
+  if(bonus){ // きらきら感
+    const g=x.createLinearGradient(0,0,512,256);
+    g.addColorStop(0,'rgba(255,255,255,.0)'); g.addColorStop(.5,'rgba(255,255,255,.45)'); g.addColorStop(1,'rgba(255,255,255,.0)');
+    x.fillStyle=g; x.fillRect(0,0,512,256);
+  }
   x.fillStyle='rgba(255,255,255,.16)'; x.fillRect(0,0,512,10); x.fillRect(0,246,512,10);
-  x.fillStyle='rgba(0,0,0,.18)'; x.font='bold 150px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
+  x.fillStyle='rgba(0,0,0,.20)'; x.font='bold 150px sans-serif'; x.textAlign='center'; x.textBaseline='middle';
   x.fillText(String(pts), 258, 134);
   x.fillStyle='#ffffff'; x.fillText(String(pts), 256, 128);
   x.font='bold 42px sans-serif'; x.fillText('てん', 256, 214);
   const t=new THREE.CanvasTexture(c); t.anisotropy=4; return t;
 }
-for (const b of BANDS){
-  const depth=Math.abs(b.zNear-b.zFar);
-  const mesh=new THREE.Mesh(
-    new THREE.PlaneGeometry(BAND_HALF_W*2, depth),
-    new THREE.MeshLambertMaterial({ map:makeBandTexture(b.pts,b.col) })
+
+// --- 高さの階層(z-fighting対策) ---
+// 地面 0 / 白マット Y_MAT / 帯 Y_BAND / 影 Y_SHADOW / 予想リング Y_RING
+const Y_MAT=0.10, Y_BAND=0.30, Y_SHADOW=0.50, Y_RING=0.70;
+const BAND_GAP=1.4;   // 帯どうしの隙間。ここから白マットが覗いて仕切り線になる
+
+// 白マットは1枚だけ敷く
+{
+  const zA=BANDS[0].zNear, zB=BANDS[BANDS.length-1].zFar;
+  const mat=new THREE.Mesh(
+    new THREE.PlaneGeometry(BAND_HALF_W*2+3, Math.abs(zA-zB)+3),
+    new THREE.MeshLambertMaterial({ color:0xffffff })
   );
-  mesh.rotation.x=-Math.PI/2;
-  mesh.position.set(0, 0.05, (b.zNear+b.zFar)/2);
-  scene.add(mesh);
-  // 帯のふち(白線)
-  const edge=new THREE.Mesh(new THREE.PlaneGeometry(BAND_HALF_W*2+1.5, depth+1.2),
-    new THREE.MeshBasicMaterial({ color:0xffffff }));
-  edge.rotation.x=-Math.PI/2; edge.position.set(0,0.04,(b.zNear+b.zFar)/2); scene.add(edge);
+  mat.rotation.x=-Math.PI/2;
+  mat.position.set(0, Y_MAT, (zA+zB)/2);
+  scene.add(mat);
 }
-// ど真ん中を示す旗
+
+// 帯メッシュ(帯 x 列)。点数はステージ開始時に貼り替える
+const bandMeshes=[];
+for (let bi=0; bi<BANDS.length; bi++){
+  const b=BANDS[bi];
+  const depth=Math.abs(b.zNear-b.zFar) - BAND_GAP;
+  const row=[];
+  for (let ci=0; ci<COL_X.length; ci++){
+    const mesh=new THREE.Mesh(
+      new THREE.PlaneGeometry(COL_HALF_W*2, depth),
+      new THREE.MeshLambertMaterial({ color:0xffffff })
+    );
+    mesh.rotation.x=-Math.PI/2;
+    mesh.position.set(COL_X[ci], Y_BAND, (b.zNear+b.zFar)/2);
+    scene.add(mesh); row.push(mesh);
+  }
+  bandMeshes.push(row);
+}
+// ステージ開始時に呼ぶ:ボーナス帯を抽選してテクスチャを貼り直す
+function refreshBands(){
+  bonusIndex = Math.floor(Math.random()*BANDS.length);
+  for (let bi=0; bi<BANDS.length; bi++){
+    const col=bandColor(bi), bonus=(bi===bonusIndex);
+    for (let ci=0; ci<COL_X.length; ci++){
+      const m=bandMeshes[bi][ci];
+      if(m.material.map) m.material.map.dispose();
+      m.material.map=makeBandTexture(zonePoints(bi,ci), col, bonus);
+      m.material.color.set(0xffffff);
+      m.material.needsUpdate=true;
+    }
+  }
+}
+
 function addFlag(x,z,col){
   const g=new THREE.Group();
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,10,6), new THREE.MeshLambertMaterial({color:0xffffff})); pole.position.y=5;
   const flag=new THREE.Mesh(new THREE.PlaneGeometry(3.6,2.2), new THREE.MeshLambertMaterial({color:col,side:THREE.DoubleSide})); flag.position.set(1.8,8.8,0);
-  g.add(pole,flag); g.position.set(x,0,z); scene.add(g); return flag;
+  g.add(pole,flag); g.position.set(x,0,z); scene.add(g);
+  return { group:g, flag };
 }
-const flagMeshes=[ addFlag(-BAND_HALF_W-3, SWEET_Z, 0xff3b30), addFlag(BAND_HALF_W+3, SWEET_Z, 0xff3b30) ];
+// ボーナス帯の位置を示す旗(ステージ開始時に移動する)
+const flags=[ addFlag(-BAND_HALF_W-3, -300, 0xffc419), addFlag(BAND_HALF_W+3, -300, 0xffc419) ];
+const flagMeshes=flags.map(f=>f.flag);   // はためきアニメ用
+function moveFlags(){
+  const b=BANDS[bonusIndex], z=(b.zNear+b.zFar)/2;
+  for(const f of flags) f.group.position.z = z;
+}
 
-// 着地マーカー(黄旗)
 const landMarker=new THREE.Group();
 {
   const pole=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,4,6), new THREE.MeshLambertMaterial({color:0x333})); pole.position.y=2;
@@ -277,24 +380,56 @@ const landMarker=new THREE.Group();
   landMarker.add(pole,tri); landMarker.visible=false; scene.add(landMarker);
 }
 
-// 着地よそうマーカー(リング+ポール)
 const predRing=new THREE.Mesh(new THREE.RingGeometry(3.2,4.4,28), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.9,side:THREE.DoubleSide}));
-predRing.rotation.x=-Math.PI/2; predRing.position.y=0.12; predRing.visible=false; scene.add(predRing);
+predRing.rotation.x=-Math.PI/2; predRing.position.y=Y_RING; predRing.visible=false; scene.add(predRing);
 const predPole=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,1,6), new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.55}));
 predPole.visible=false; scene.add(predPole);
 
 // ============================================================
 //  ジャンプ台(高いリップから上向き発射)
 // ============================================================
+// 角度プロファイル(-10°→-33°維持→なだらかに起こす→+18°)から逆算した点列。
+// 制御点を細かく打つことで、傾斜角が階段状に飛ばずなめらかに繋がる。
 const rampCurve = new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0,120,175),
-  new THREE.Vector3(0, 82,112),
-  new THREE.Vector3(0, 56, 56),
-  new THREE.Vector3(0, 42, 10),
-  new THREE.Vector3(0, 60,-26),   // リップ:上向きに跳ね上げ
-], false, 'catmullrom', 0.0);
+  [130,175],[128.4,165.5],[124.5,156.8],[119.3,148.7],[114.1,140.7],
+  [108.8,132.6],[103.6,124.6],[98.4,116.5],[93.1,108.4],[87.9,100.4],
+  [82.7,92.3],[77.4,84.3],[72.2,76.2],[67,68.2],[61.8,60.1],
+  [56.6,52],[52,43.6],[48.5,34.7],[45.8,25.4],[43.5,16.1],
+  [41.8,6.7],[41.4,-2.9],[42.6,-12.5],[44.9,-21.8],[46.7,-27.1],
+].map(p=>new THREE.Vector3(0,p[0],p[1])), false, 'catmullrom', 0.0);
 const rampLen = rampCurve.getLength();
-const RAMP_TOP_Y = 120;
+const RAMP_TOP_Y = 130;
+// 台の最下点。滑走速度はここを基準に算出し、リップまでの登り区間で減速させない
+// (「下りきった勢いのまま斜め上へ飛び出す」ためのチート)
+const RAMP_LOW_Y = (()=>{ let m=1e9; for(let i=0;i<=600;i++){const p=rampCurve.getPointAt(i/600); if(p.y<m)m=p.y;} return m; })();
+const RAMP_VMAX = Math.sqrt(Math.max(0, 2*9.8*(RAMP_TOP_Y-RAMP_LOW_Y)))*0.9;
+const RAMP_DECK_HALF_W = 4;   // デッキ半幅(w=8)
+const RAMP_GUARD_HALF_W = 10; // カメラ保護をかけるX範囲
+
+// ---- ランプ形状テーブル(カメラ保護に使用) ----
+const RAMP_Z=[], RAMP_Y=[];
+{
+  for (let i=0;i<=96;i++){ const p=rampCurve.getPointAt(i/96); RAMP_Z.push(p.z); RAMP_Y.push(p.y); }
+}
+// zは 175 → -26 の単調減少。範囲外はnull
+function rampSurfaceY(z){
+  const last=RAMP_Z.length-1;
+  if (z > RAMP_Z[0] || z < RAMP_Z[last]) return null;
+  for (let i=0;i<last;i++){
+    if (z <= RAMP_Z[i] && z >= RAMP_Z[i+1]){
+      const span = RAMP_Z[i]-RAMP_Z[i+1];
+      const t = span>1e-6 ? (RAMP_Z[i]-z)/span : 0;
+      return RAMP_Y[i] + (RAMP_Y[i+1]-RAMP_Y[i])*t;
+    }
+  }
+  return null;
+}
+// 弧長sの点。s<0は起点の接線方向へ外挿(台の上流側の空中)
+function rampPointAtArc(s){
+  if (s >= 0) return rampCurve.getPointAt(THREE.MathUtils.clamp(s/rampLen,0,1));
+  const p0=rampCurve.getPointAt(0), t0=rampCurve.getTangentAt(0);
+  return p0.clone().addScaledVector(t0, s);
+}
 
 function makeDeckTexture(){
   const c=document.createElement('canvas'); c.width=64; c.height=64; const x=c.getContext('2d');
@@ -354,15 +489,15 @@ const plane=new THREE.Group();
     cheek.lookAt(cheek.position.clone().add(new THREE.Vector3(s*0.5,0.1,-1)));
     plane.add(eye,pupil,cheek);
   }
+  // 羽根は左右1枚ずつ
   for (const s of [-1,1]){
     const wing=new THREE.Group();
     const base=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.18,1.3),dark); base.position.x=s*0.9; wing.add(base);
-    for (let f=0; f<3; f++){
-      const feather=new THREE.Mesh(new THREE.SphereGeometry(0.5,8,6),white);
-      feather.scale.set(1.7-f*0.28,0.16,0.42);
-      feather.position.set(s*(1.7+f*0.12),0.02+f*0.02,-0.55+f*0.55);
-      feather.rotation.y=s*(-0.12+f*0.12); wing.add(feather);
-    }
+    const feather=new THREE.Mesh(new THREE.SphereGeometry(0.5,10,8),white);
+    feather.scale.set(1.65,0.16,1.45);
+    feather.position.set(s*1.85,0.05,0.02);
+    feather.rotation.y=s*0.08;
+    wing.add(feather);
     wing.position.set(0,0.15,0); plane.add(wing);
   }
   const vtail=new THREE.Mesh(new THREE.BoxGeometry(0.14,0.9,0.8),red); vtail.position.set(0,0.75,1.75);
@@ -374,7 +509,7 @@ plane.rotation.order='YXZ';
 scene.add(plane);
 
 const blobShadow=new THREE.Mesh(new THREE.CircleGeometry(1.6,20), new THREE.MeshBasicMaterial({color:0x000,transparent:true,opacity:0.3}));
-blobShadow.rotation.x=-Math.PI/2; scene.add(blobShadow);
+blobShadow.rotation.x=-Math.PI/2; blobShadow.position.y=Y_SHADOW; scene.add(blobShadow);
 
 function makeTrail(n){
   const geo=new THREE.BufferGeometry();
@@ -417,6 +552,72 @@ const petals=[];
 }
 function scatterPetals(center,radius){
   for (const p of petals) p.position.set(center.x+(Math.random()-0.5)*radius*2, center.y+Math.random()*radius, center.z+(Math.random()-0.5)*radius*2);
+}
+
+// リング通過時の きらきら
+const sparkles=[];
+{
+  const cols=[0xffffff,0xbdf0ff,0x7fe3ff,0xffe98a];
+  for(let i=0;i<40;i++){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(1.4,1.4),
+      new THREE.MeshBasicMaterial({color:cols[i%cols.length],transparent:true,opacity:0,side:THREE.DoubleSide}));
+    m.visible=false; m.userData={v:new THREE.Vector3(),life:0}; scene.add(m); sparkles.push(m);
+  }
+}
+function scatterSparkles(pos){
+  let n=0;
+  for(const sp of sparkles){
+    if(n>=20)break;
+    if(sp.userData.life>0)continue;
+    sp.visible=true; sp.position.copy(pos);
+    const a=Math.random()*Math.PI*2, r=0.4+Math.random()*0.8;
+    sp.userData.v.set(Math.cos(a)*18*r,(Math.random()-0.3)*14,Math.sin(a)*18*r);
+    sp.userData.life=0.8; sp.material.opacity=1; sp.scale.setScalar(0.8+Math.random()*1.2);
+    n++;
+  }
+}
+function updateSparkles(dt){
+  for(const sp of sparkles){
+    if(sp.userData.life<=0){ if(sp.visible)sp.visible=false; continue; }
+    sp.userData.life-=dt;
+    if(sp.userData.life<=0){ sp.visible=false; continue; }
+    sp.userData.v.y-=14*dt;
+    sp.position.addScaledVector(sp.userData.v,dt);
+    sp.material.opacity=Math.max(0,sp.userData.life/0.8);
+    sp.lookAt(camera.position);
+  }
+}
+
+// アシスト中に機体のまわりを流れる「気流の線」
+let airflowOn=false;
+const airflow=[];
+{
+  const mat=new THREE.MeshBasicMaterial({color:0xcdf3ff,transparent:true,opacity:0});
+  for(let i=0;i<18;i++){
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(0.16,7),mat.clone());
+    m.visible=false; m.frustumCulled=false; m.userData={t:Math.random()}; scene.add(m); airflow.push(m);
+  }
+}
+function updateAirflow(dt){
+  const dir=lastVel.lengthSq()>0.01?lastVel.clone().normalize():new THREE.Vector3(0,0,-1);
+  const side=new THREE.Vector3(-dir.z,0,dir.x); if(side.lengthSq()<1e-4)side.set(1,0,0); side.normalize();
+  const up=new THREE.Vector3().crossVectors(dir,side).normalize();
+  for(const m of airflow){
+    if(!airflowOn){ m.material.opacity=Math.max(0,m.material.opacity-dt*3); if(m.material.opacity<=0){m.visible=false;continue;} }
+    else { m.visible=true; m.material.opacity=Math.min(0.55,m.material.opacity+dt*3); }
+    m.userData.t-=dt*1.4;
+    if(m.userData.t<0){
+      m.userData.t=1;
+      const a=Math.random()*Math.PI*2, rad=4+Math.random()*7;
+      m.userData.ox=Math.cos(a)*rad; m.userData.oy=Math.sin(a)*rad;
+    }
+    const ahead=-6+m.userData.t*34;
+    m.position.copy(plane.position)
+      .addScaledVector(dir,ahead)
+      .addScaledVector(side,m.userData.ox||0)
+      .addScaledVector(up,m.userData.oy||0);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+  }
 }
 
 const dusts=[];
@@ -513,6 +714,13 @@ const sfxWhoosh=()=>noiseBurst(0.8,2500,0.5,'bandpass');
 const sfxThud=()=>{noiseBurst(0.18,220,0.7); tone(95,0.22,'sine',0.5,0,45);};
 const sfxBounce=p=>tone(240+p*160,0.28,'triangle',0.35,0,70);
 const sfxChime=()=>{tone(784,0.3,'sine',0.25); tone(1046.5,0.4,'sine',0.25,0.12);};
+// リング通過。連続で取るほど音程が上がる
+function sfxRing(n){
+  const base=[659.25,783.99,987.77,1174.7][Math.min(n-1,3)];
+  tone(base,0.18,'triangle',0.30);
+  tone(base*1.5,0.28,'sine',0.22,0.06);
+  noiseBurst(0.25,3000,0.18,'bandpass');
+}
 function sfxScore(pts){
   [523.25,659.25,783.99,1046.5].forEach((f,i)=>tone(f,0.28,'square',0.2,i*0.13));
   if(pts>=100){tone(1318.5,0.5,'square',0.22,0.55); tone(1568,0.7,'square',0.22,0.7);}
@@ -523,8 +731,8 @@ function speak(text){ try{ const u=new SpeechSynthesisUtterance(text); u.lang='j
 //  入力
 // ============================================================
 const stick={x:0,y:0,id:null}, keys={};
-let braking=false, brakePointerId=null;
-const stickZone=document.getElementById('stickZone'), stickNub=document.getElementById('stickNub'), brakeBtn=document.getElementById('brakeBtn');
+let testControl=null; // テストフック用の外部入力
+const stickZone=document.getElementById('stickZone'), stickNub=document.getElementById('stickNub');
 function stickUpdate(cx,cy){
   const r=stickZone.getBoundingClientRect();
   const dx=cx-(r.left+r.width/2), dy=cy-(r.top+r.height/2), max=r.width/2-20;
@@ -535,19 +743,116 @@ function stickUpdate(cx,cy){
 function stickReset(){ stick.x=0; stick.y=0; stick.id=null; stickNub.style.transform='translate(-50%,-50%)'; }
 stickZone.addEventListener('pointerdown',e=>{e.preventDefault(); stick.id=e.pointerId; stickUpdate(e.clientX,e.clientY);});
 window.addEventListener('pointermove',e=>{ if(e.pointerId===stick.id)stickUpdate(e.clientX,e.clientY); });
-window.addEventListener('pointerup',e=>{ if(e.pointerId===stick.id)stickReset(); if(e.pointerId===brakePointerId){braking=false;brakePointerId=null;brakeBtn.classList.remove('on');} });
-window.addEventListener('pointercancel',e=>{ if(e.pointerId===stick.id)stickReset(); if(e.pointerId===brakePointerId){braking=false;brakePointerId=null;brakeBtn.classList.remove('on');} });
-brakeBtn.addEventListener('pointerdown',e=>{e.preventDefault(); braking=true; brakePointerId=e.pointerId; brakeBtn.classList.add('on');});
-window.addEventListener('keydown',e=>{keys[e.key]=true; if(e.key===' ')e.preventDefault();});
+window.addEventListener('pointerup',e=>{ if(e.pointerId===stick.id)stickReset(); });
+window.addEventListener('pointercancel',e=>{ if(e.pointerId===stick.id)stickReset(); });
+window.addEventListener('keydown',e=>{keys[e.key]=true;});
 window.addEventListener('keyup',e=>{keys[e.key]=false;});
+// 上げ入力の上限。これ以上引くと失速して着地点が「手前に戻る」非単調領域に入り、
+// 「上げているのに手前に落ちる」という理不尽な挙動になるためクランプする。
+const PITCH_UP_MAX = 0.4;
 function getControl(){
+  if(testControl) return testControl;
   let x=stick.x,y=stick.y;
   if(keys['ArrowLeft']||keys['a'])x=-1;
   if(keys['ArrowRight']||keys['d'])x=1;
   if(keys['ArrowUp']||keys['w'])y=1;
   if(keys['ArrowDown']||keys['s'])y=-1;
-  return { x:Math.max(-1,Math.min(1,x)), y:Math.max(-1,Math.min(1,y)), brk:braking||keys[' '] };
+  return { x:Math.max(-1,Math.min(1,x)), y:Math.max(-1,Math.min(PITCH_UP_MAX,y)) };
 }
+
+// ============================================================
+//  気流の わっか(リング)
+// ============================================================
+const RING_COUNT = 4;
+const RING_HIT_R = 18;      // 当たり判定半径(見た目もこれに合わせる)
+const RING_BASE_Z = [-110,-165,-220,-275];
+const RING_ASSIST_RANGE = 80;  // この距離まで近づくとアシストが効く
+const RING_PTS = 40;   // 実測でバランスを取った値(20だと着地点に対して軽すぎる)
+
+const ringObjs=[];
+for(let i=0;i<RING_COUNT;i++){
+  const g=new THREE.Group();
+  const torus=new THREE.Mesh(
+    new THREE.TorusGeometry(RING_HIT_R, 1.5, 8, 36),
+    new THREE.MeshLambertMaterial({ color:0x7fe3ff, emissive:0x2f7fa0, transparent:true, opacity:0.9 })
+  );
+  // 内側の うすい膜(くぐる場所を分かりやすく)
+  const disc=new THREE.Mesh(
+    new THREE.CircleGeometry(RING_HIT_R-1.5, 32),
+    new THREE.MeshBasicMaterial({ color:0xbdf0ff, transparent:true, opacity:0.16, side:THREE.DoubleSide })
+  );
+  g.add(torus, disc); g.visible=false; scene.add(g);
+  ringObjs.push({ group:g, torus, disc, x:0, y:0, z:0, taken:false, flash:0 });
+}
+
+// 無操作／上げ全開のときの高度プロファイル。リング配置の上下限に使う
+function buildGlideProfile(cy){
+  let y=0,z=0,sp=0,pit=0,t=0; const dt=1/60; const tbl=[];
+  // 発射直後の状態から積分する(launch()と同じ初期条件)
+  const tg=rampCurve.getTangentAt(1), p1=rampCurve.getPointAt(1);
+  y=p1.y+1.1; z=p1.z; sp=RAMP_VMAX*0.95;
+  pit=Math.asin(THREE.MathUtils.clamp(tg.y,-1,1));
+  while(y>0.95 && t<40){
+    let pt=TRIM+cy*0.28; if(sp<STALL)pt-=(STALL-sp)*0.05;
+    pit+=(pt-pit)*Math.min(1,1.8*dt); pit=THREE.MathUtils.clamp(pit,-1.1,0.9);
+    sp=THREE.MathUtils.clamp(sp+(-Math.sin(pit)*GRAV-DRAG*sp*sp)*dt,3,58);
+    const sink=SINK_BASE+Math.max(0,STALL-sp)*0.4;
+    y+=(Math.sin(pit)*sp-sink)*dt; z+=(-Math.cos(pit)*sp)*dt; t+=dt;
+    tbl.push([z,y]);
+  }
+  return tbl;
+}
+let PROF_BASE=null, PROF_MAX=null;
+function profileY(tbl,z){
+  if(!tbl) return null;
+  for(let i=0;i<tbl.length-1;i++){
+    if(z<=tbl[i][0] && z>=tbl[i+1][0]){
+      const span=tbl[i][0]-tbl[i+1][0], t=span>1e-9?(tbl[i][0]-z)/span:0;
+      return tbl[i][1]+(tbl[i+1][1]-tbl[i][1])*t;
+    }
+  }
+  return null;
+}
+// リングを配置する。無操作の高度と上げ全開の高度の間に置くので、必ず到達可能。
+function generateRings(){
+  if(!PROF_BASE){ PROF_BASE=buildGlideProfile(0); PROF_MAX=buildGlideProfile(PITCH_UP_MAX); }
+  for(let attempt=0; attempt<40; attempt++){
+    const out=[]; let prevCol=null, ok=true;
+    for(let i=0;i<RING_COUNT;i++){
+      const z=RING_BASE_Z[i]+(Math.random()*30-15);
+      const lo=profileY(PROF_BASE,z), hi=profileY(PROF_MAX,z);
+      if(lo===null||hi===null||hi<=lo){ ok=false; break; }
+      const y=lo+(hi-lo)*(0.35+Math.random()*0.35);
+      const cands=COL_X.filter(c=>c!==prevCol);
+      const x=cands[Math.floor(Math.random()*cands.length)];
+      prevCol=x;
+      out.push({x,y,z});
+    }
+    if(!ok) continue;
+    if(new Set(out.map(r=>r.x)).size<2) continue;  // 全部同じ列は不可
+    for(let i=0;i<RING_COUNT;i++){
+      const r=ringObjs[i], o=out[i];
+      r.x=o.x; r.y=o.y; r.z=o.z; r.taken=false; r.flash=0;
+      r.group.position.set(o.x,o.y,o.z);
+      r.group.visible=true;
+      r.torus.material.color.set(0x7fe3ff);
+      r.torus.material.emissive.set(0x2f7fa0);
+      r.torus.material.opacity=0.9;
+      r.disc.material.opacity=0.16;
+      r.group.scale.setScalar(1);
+    }
+    return true;
+  }
+  // 生成に失敗した場合はリングなしで続行(ゲームは成立する)
+  for(const r of ringObjs){ r.group.visible=false; r.taken=true; }
+  return false;
+}
+// 次に取るべきリング(未取得のうち、まだ手前にあるもの)
+function nextRing(){
+  for(const r of ringObjs){ if(!r.taken && r.z < plane.position.z) return r; }
+  return null;
+}
+let ringsTaken=0;
 
 // ============================================================
 //  ゲーム状態
@@ -562,8 +867,14 @@ let yaw=0,pitch=0,bank=0,speed=0;
 let lastVel=new THREE.Vector3();
 let slideS=0,slideV=0, settleTimer=0, landedTimer=0, camShake=0, stateTimer=0, camFov=62, lightsToken=0;
 
+// 着地よそう表示のヒステリシス用
+const predPos=new THREE.Vector3();
+let predPosInit=false;
+let displayedBand=null, pendingBand=null, pendingBandTimer=0, pendingKey='none';
+const BAND_HOLD=0.2; // 秒。この時間ずっと同じバンドなら表示を切り替える
+
 const $=id=>document.getElementById(id);
-const hud=$('hud'), stageLabel=$('stageLabel');
+const hud=$('hud'), stageLabel=$('stageLabel'), ringHud=$('ringHud');
 const msgMain=$('msgMain'), msgSub=$('msgSub'), lightsEl=$('lights'), goText=$('goText');
 const lights=[$('l1'),$('l2'),$('l3')];
 function showMsg(a,b){ msgMain.textContent=a||''; msgSub.textContent=b||''; }
@@ -581,16 +892,26 @@ function startStage(i){
   for(const p of petals)p.visible=false;
   for(const d of dusts)d.visible=false;
   for(const s of speedLines)s.visible=false;
-  stickReset(); braking=false; brakeBtn.classList.remove('on');
+  for(const sp of sparkles){sp.visible=false;sp.userData.life=0;}
+  for(const a of airflow){a.visible=false;a.material.opacity=0;}
+  airflowOn=false;
+  stickReset();
+
+  predPosInit=false; displayedBand=null; pendingBand=null; pendingBandTimer=0; pendingKey='none';
+
+  // ボーナス帯を抽選して点数テクスチャを貼り直し、旗を移動する
+  refreshBands(); moveFlags();
+  // 気流リングを配置(無操作の高度と上げ全開の高度の間に置くので必ず到達可能)
+  ringsTaken=0; generateRings();
 
   const p0=rampCurve.getPointAt(0);
   plane.position.copy(p0).add(new THREE.Vector3(0,1.1,2));
   const t0=rampCurve.getTangentAt(0);
   yaw=Math.atan2(-t0.x,-t0.z); pitch=Math.asin(THREE.MathUtils.clamp(t0.y,-1,1)); bank=0;
-  speed=0; slideS=0; slideV=3;
+  speed=0; slideS=0; slideV=9;
   applyPlaneTransform();
-  snapCamera();
   camFov=62;
+  updateRampCamera(0,true);   // ← ランプ沿いカメラで一発スナップ
 
   stageLabel.textContent=`ステージ ${i+1} / 2`;
   showPanel(null); lightsToken++; goText.style.display='none'; lightsEl.style.display='none';
@@ -600,7 +921,7 @@ function startStage(i){
     showMsg(`${stageWind.jp}から かぜが ふいています!`,'かぜに ながされるよ。きをつけて!');
     speak(`${stageWind.jp}から、かぜが、ふいています`); sfxChime();
     for(const p of petals)p.visible=true; scatterPetals(plane.position,30);
-  } else { showMsg('ステージ 1','よそうマーカーを 見て エリアを ねらおう!'); sfxChime(); }
+  } else { showMsg('ステージ 1','そらの わっかを くぐって とおくへ!'); sfxChime(); }
 }
 function startLights(){
   state='lights'; stateTimer=0; showMsg('',''); lightsEl.style.display='flex';
@@ -612,14 +933,14 @@ function startLights(){
     if(tk!==lightsToken)return;
     lights[2].classList.add('green'); sfxSignal(true); goText.style.display='block';
     setTimeout(()=>{if(tk!==lightsToken)return; lightsEl.style.display='none'; goText.style.display='none';},800);
-    state='slide'; slideS=0; slideV=3;
+    state='slide'; slideS=0; slideV=9;
   },2000);
 }
 function launch(){
   const t=rampCurve.getTangentAt(1);
   yaw=Math.atan2(-t.x,-t.z);
   pitch=Math.asin(THREE.MathUtils.clamp(t.y,-1,1)); // 上向き
-  speed=Math.max(slideV,29);
+  speed=Math.max(slideV, RAMP_VMAX*0.95);
   state='fly'; stateTimer=0; sfxWhoosh();
 }
 function beginLanding(){
@@ -628,37 +949,54 @@ function beginLanding(){
   createLandingBody(plane.position,lastVel);
   sfxThud(); burstDust(plane.position,6); camShake=0.45;
 }
+// 着地点(x,z)がどの帯・どの列に入ったかを返す。列から外れたら null
 function scoreForPosition(x,z){
-  if(Math.abs(x)>BAND_HALF_W) return null;
-  for(const b of BANDS){ if(z<=b.zNear && z>=b.zFar) return b; }
+  let ci=-1;
+  for(let i=0;i<COL_X.length;i++) if(Math.abs(x-COL_X[i])<=COL_HALF_W){ ci=i; break; }
+  if(ci<0) return null;
+  for(let bi=0;bi<BANDS.length;bi++){
+    const b=BANDS[bi];
+    if(z<=b.zNear && z>=b.zFar){
+      return { bandIdx:bi, colIdx:ci, pts:zonePoints(bi,ci),
+               col:bandColor(bi), bonus:(bi===bonusIndex) };
+    }
+  }
   return null;
 }
 function finishStage(){
   state='score';
   const b=scoreForPosition(plane.position.x, plane.position.z);
-  const pts=b?b.pts:0;
-  stageScores[currentStage]=pts;
+  const landPts=b?b.pts:0;
+  const ringPts=ringsTaken*RING_PTS;
+  const total=landPts+ringPts;
+  stageScores[currentStage]=total;
+
   let msg;
   if(!b) msg='エリアの そと… よそうマーカーで ねらおう!';
-  else if(pts>=100) msg='ど真ん中!パーフェクト!!';
-  else if(pts>=50) msg='いいね!たかいエリア ゲット!';
-  else if(pts>=30) msg='ナイス ちゃくち!';
-  else msg='エリアに のった!つぎは まん中を ねらおう!';
+  else if(b.bonus) msg='ボーナスエリア だ!やったね!!';
+  else if(b.colIdx!==1) msg='はしの れつは 1.5ばい!ナイス!';
+  else if(landPts>=50) msg='いいね!とおくまで とんだ!';
+  else msg='ちゃくち せいこう!つぎは もっと おくへ!';
+  if(ringsTaken===RING_COUNT) msg='わっか ぜんぶ ゲット! '+msg;
 
   landMarker.position.set(plane.position.x,0,plane.position.z); landMarker.visible=true;
   $('scoreStage').textContent=`ステージ ${currentStage+1} けっか`;
-  $('scoreDist').textContent=`とんだ きょり ${Math.abs(plane.position.z+26).toFixed(0)} m`;
-  $('scorePts').textContent=`${pts} てん`;
+  $('scoreDist').innerHTML=
+    `とんだ きょり ${Math.abs(plane.position.z+26).toFixed(0)} m<br>`+
+    `わっか ${ringsTaken} / ${RING_COUNT} こ … ${ringPts} てん<br>`+
+    `ちゃくち … ${landPts} てん`;
+  $('scorePts').textContent=`${total} てん`;
   $('scoreMsg').textContent=msg;
   $('nextBtn').textContent=currentStage===0?'つぎの ステージへ →':'けっかを 見る';
-  showPanel('scorePanel'); sfxScore(pts);
+  showPanel('scorePanel'); sfxScore(total);
 }
 function showResult(){
   state='result';
   const total=stageScores[0]+stageScores[1];
   $('resultDetail').innerHTML=`ステージ1: ${stageScores[0]}てん<br>ステージ2: ${stageScores[1]}てん`;
   $('resultTotal').textContent=`ごうけい ${total} てん`;
-  $('resultStars').textContent= total>=180?'★★★' : total>=120?'★★☆' : total>=60?'★☆☆' : 'つぎは がんばろう!';
+  // 基準は実測から決定(2ステージ合計:無操作の中央260 / 上手の中央340)
+  $('resultStars').textContent= total>=340?'★★★' : total>=270?'★★☆' : total>=190?'★☆☆' : 'つぎは がんばろう!';
   showPanel('resultPanel');
 }
 $('startBtn').addEventListener('click',()=>{initAudio(); startStage(0);});
@@ -667,13 +1005,39 @@ $('againBtn').addEventListener('click',()=>{ stageScores[0]=stageScores[1]=0; st
 $('restartBtn').addEventListener('click',()=>{ if(state==='title'||state==='result')return; initAudio(); startStage(currentStage); });
 
 // ============================================================
-//  姿勢・カメラ(yawベースの安定チェイスカメラ)
+//  姿勢・カメラ
 // ============================================================
 function forwardVec(){
   return new THREE.Vector3(-Math.cos(pitch)*Math.sin(yaw), Math.sin(pitch), -Math.cos(pitch)*Math.cos(yaw));
 }
 function headingVec(){ return new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)); } // 水平方向
-function applyPlaneTransform(){ plane.rotation.set(pitch,yaw,bank); }
+// bank は「右へ曲がるとき正」。Three.jsのZ回転は正で反時計回り(左翼が下がる)なので、
+// 見た目のロールは符号を反転させて「曲がる側の翼が下がる」自然な姿勢にする。
+function applyPlaneTransform(){ plane.rotation.set(pitch,yaw,-bank); }
+
+// --- ジャンプ台へのめり込み保護 ---
+const RAMP_CLEAR = 4.0; // デッキ面から最低これだけ上に居る
+function clampCameraAboveRamp(cam){
+  if (Math.abs(cam.x) > RAMP_GUARD_HALF_W) return;
+  const y = rampSurfaceY(cam.z);
+  if (y !== null && cam.y < y + RAMP_CLEAR) cam.y = y + RAMP_CLEAR;
+}
+
+// --- 台の上(title/intro/lights/slide)専用:ランプ曲線に沿ったカメラ ---
+const RAMP_CAM_BACK = 15; // 機体より弧長で何m上流に置くか
+const RAMP_CAM_UP   = 8;  // デッキ面からの高さ
+function updateRampCamera(dt,snap){
+  const p = rampPointAtArc(slideS - RAMP_CAM_BACK);
+  const target = new THREE.Vector3(p.x, p.y + RAMP_CAM_UP, p.z);
+  if (snap) camera.position.copy(target);
+  else camera.position.lerp(target, Math.min(1, 8*dt));
+  clampCameraAboveRamp(camera.position);
+  const look = plane.position.clone().addScaledVector(headingVec(), 6);
+  look.y = plane.position.y - 0.5;
+  camera.lookAt(look);
+  camFov += (62-camFov)*Math.min(1, 4*dt);
+  camera.fov=camFov; camera.updateProjectionMatrix();
+}
 
 function camTarget(tight){
   const h=headingVec();
@@ -683,16 +1047,12 @@ function camTarget(tight){
   if(t.y<4)t.y=4;
   return t;
 }
-function snapCamera(){ // ステージ開始時に一発でぴったり後方へ
-  camera.position.copy(camTarget(true));
-  const look=plane.position.clone().addScaledVector(headingVec(),8); look.y=plane.position.y-1;
-  camera.lookAt(look);
-}
 function updateCamera(dt,tight){
   const target=camTarget(tight);
-  const k=Math.min(1, 7*dt); // 機体を見失わないよう しっかり追従
+  const k=Math.min(1, 7*dt);
   camera.position.lerp(target,k);
   if(camera.position.y<3)camera.position.y=3;
+  clampCameraAboveRamp(camera.position); // 飛行中も台の上を通るときは保護
   if(camShake>0){
     camera.position.x+=(Math.random()-0.5)*camShake;
     camera.position.y+=(Math.random()-0.5)*camShake;
@@ -721,9 +1081,8 @@ function predictLanding(){
     if(sp<STALL)pt-=(STALL-sp)*0.05;
     pit+=(pt-pit)*Math.min(1,1.8*step); pit=THREE.MathUtils.clamp(pit,-1.1,0.9);
     let acc=-Math.sin(pit)*GRAV-DRAG*sp*sp;
-    if(c.brk)acc-=4+sp*0.10;
     sp=THREE.MathUtils.clamp(sp+acc*step,3,58);
-    let sink=SINK_BASE+Math.max(0,STALL-sp)*0.4; if(c.brk)sink+=1.5;
+    let sink=SINK_BASE+Math.max(0,STALL-sp)*0.4;
     const vf=Math.cos(pit)*sp;
     py+=(Math.sin(pit)*sp-sink)*step;
     px+=(hx*vf+wx)*step; pz+=(hz*vf+wz)*step;
@@ -737,38 +1096,48 @@ function predictLanding(){
 // ============================================================
 function updateSlide(dt){
   const p=rampCurve.getPointAt(Math.min(slideS/rampLen,1));
-  slideV=Math.max(4, Math.sqrt(Math.max(0, 2*9.8*(RAMP_TOP_Y - p.y)))*0.9);
+  // 下り区間は落差ぶん加速。一度出した速度は登り区間でも落とさない(チート)。
+  // これにより「下りきった勢いのまま斜め上へ飛び出す」感覚になる。
+  const vByDrop=Math.max(4, Math.sqrt(Math.max(0, 2*9.8*(RAMP_TOP_Y - p.y)))*0.9);
+  slideV=Math.min(RAMP_VMAX, Math.max(slideV, vByDrop));
   slideS+=slideV*dt;
   if(slideS>=rampLen){ launch(); return; }
   const u=slideS/rampLen, pos=rampCurve.getPointAt(u), t=rampCurve.getTangentAt(u);
   plane.position.copy(pos).add(new THREE.Vector3(0,1.1,0));
   yaw=Math.atan2(-t.x,-t.z); pitch=Math.asin(THREE.MathUtils.clamp(t.y,-1,1)); bank=0; speed=slideV;
-  applyPlaneTransform(); updateCamera(dt,true);
+  applyPlaneTransform();
+  updateRampCamera(dt,false);   // ← ランプ沿いカメラ
   if(windGain)windGain.gain.value=Math.min(0.16,slideV/60*0.4);
 }
 
 function updateFly(dt){
   const c=getControl();
 
-  // まったり操作:バンクも旋回も控えめ、ゆっくり追従
-  const bankTarget=-c.x*0.45;
-  bank+=(bankTarget-bank)*Math.min(1,2.5*dt);
-  const turnRate=-bank*0.32*Math.min(1,speed/16);
+  // スティック右 → bank正 → yaw減少 → heading.x が正 = 画面右へ進む
+  // --- 気流アシスト ---
+  // 次のリングに近づいている間だけ操作性を上げる。
+  // 「引き寄せる」のではなく「動かしやすくする」ことで、狙った人だけが取れるようにする。
+  const nr=nextRing();
+  const assist = nr && Math.abs(nr.z-plane.position.z) < RING_ASSIST_RANGE;
+  const bankK    = assist ? 6.0  : 2.5;   // バンクの立ち上がり
+  const turnK    = assist ? 0.62 : 0.32;  // 旋回率
+  const bankDrag = assist ? 0    : 0.02;  // バンク中の速度低下
+  airflowOn = !!assist;
+
+  const bankTarget=c.x*0.45;
+  bank+=(bankTarget-bank)*Math.min(1,bankK*dt);
+  const turnRate=-bank*turnK*Math.min(1,speed/16);
   yaw+=turnRate*dt;
 
-  // ピッチ:トリム中心にごく緩やかに
   let pitchTarget=TRIM + c.y*0.28;
   if(speed<STALL)pitchTarget-=(STALL-speed)*0.05;
   pitch+=(pitchTarget-pitch)*Math.min(1,1.8*dt);
   pitch=THREE.MathUtils.clamp(pitch,-1.1,0.9);
 
-  // 速度
-  let acc=-Math.sin(pitch)*GRAV - DRAG*speed*speed - Math.abs(bank)*speed*0.02;
-  if(c.brk)acc-=4+speed*0.10;
+  let acc=-Math.sin(pitch)*GRAV - DRAG*speed*speed - Math.abs(bank)*speed*bankDrag;
   speed=THREE.MathUtils.clamp(speed+acc*dt,3,58);
 
   let sink=SINK_BASE+Math.max(0,STALL-speed)*0.4;
-  if(c.brk)sink+=1.5;
 
   const fwd=forwardVec();
   lastVel.copy(fwd).multiplyScalar(speed);
@@ -777,6 +1146,19 @@ function updateFly(dt){
 
   plane.position.addScaledVector(lastVel,dt);
   applyPlaneTransform();
+
+  // --- リング通過判定 ---
+  for(const r of ringObjs){
+    if(r.taken || !r.group.visible) continue;
+    if(Math.abs(plane.position.z-r.z) < Math.max(3, speed*dt*1.6)){
+      const d=Math.hypot(plane.position.x-r.x, plane.position.y-r.y);
+      if(d < RING_HIT_R){
+        r.taken=true; r.flash=1; ringsTaken++;
+        sfxRing(ringsTaken);
+        scatterSparkles(new THREE.Vector3(r.x,r.y,r.z));
+      }
+    }
+  }
 
   plane.updateMatrixWorld(true);
   trailL.push(plane.localToWorld(new THREE.Vector3(-2.6,0.15,0)));
@@ -791,16 +1173,27 @@ function updateFly(dt){
     }
   }
 
-  // 着地よそうマーカー更新
+  // ---- 着地よそうマーカー(位置はなめらか追従、色と点数はヒステリシス) ----
   const pred=predictLanding();
-  predRing.position.set(pred.x,0.12,pred.z);
-  const pb=scoreForPosition(pred.x,pred.z);
-  const pcol=pb?new THREE.Color(pb.col):new THREE.Color(0xffffff);
+  if(!predPosInit){ predPos.set(pred.x,Y_RING,pred.z); predPosInit=true; }
+  else {
+    const kp=Math.min(1,6*dt);
+    predPos.x+=(pred.x-predPos.x)*kp;
+    predPos.z+=(pred.z-predPos.z)*kp;
+  }
+  // scoreForPosition は毎回新しいオブジェクトを返すので、同一判定はキー文字列で行う
+  const rawBand=scoreForPosition(pred.x,pred.z);
+  const rawKey = rawBand ? (rawBand.bandIdx+':'+rawBand.colIdx) : 'none';
+  if(rawKey===pendingKey) pendingBandTimer+=dt;
+  else { pendingKey=rawKey; pendingBand=rawBand; pendingBandTimer=0; }
+  if(pendingBandTimer>=BAND_HOLD) displayedBand=pendingBand;
+
+  const pcol=displayedBand?new THREE.Color(displayedBand.col):new THREE.Color(0xffffff);
+  predRing.position.set(predPos.x,Y_RING,predPos.z);
   predRing.material.color.copy(pcol);
-  const pulse=1+Math.sin(elapsed*6)*0.08;
-  predRing.scale.setScalar(pulse);
+  predRing.scale.setScalar(1+Math.sin(elapsed*6)*0.08);
   predRing.visible=true;
-  predPole.position.set(pred.x, 1, pred.z);
+  predPole.position.set(predPos.x,1+Y_RING,predPos.z);
   predPole.scale.y=2; predPole.material.color.copy(pcol); predPole.visible=true;
 
   updateCamera(dt,false);
@@ -852,26 +1245,56 @@ function updateDust(dt){
   }
 }
 
+function updateRings(dt){
+  const nr=(state==='fly')?nextRing():null;
+  for(const r of ringObjs){
+    if(!r.group.visible) continue;
+    // 常にカメラの方を向く必要はないが、くぐる面が見えるよう機体の進行方向へ立てる
+    r.group.rotation.y=0;
+    if(r.taken){
+      // 取った瞬間に光って ふくらんで 消える
+      if(r.flash>0){
+        r.flash=Math.max(0,r.flash-dt*1.6);
+        const k=1-r.flash;
+        r.group.scale.setScalar(1+k*0.7);
+        r.torus.material.opacity=r.flash*0.9;
+        r.disc.material.opacity=r.flash*0.3;
+        r.torus.material.emissive.setRGB(r.flash,r.flash*0.95,r.flash*0.4);
+        if(r.flash<=0) r.group.visible=false;
+      } else r.group.visible=false;
+      continue;
+    }
+    // 次に取るべきリングは強調、それ以外は控えめ
+    const isNext=(r===nr);
+    const pulse=isNext?(1+Math.sin(elapsed*5)*0.05):1;
+    r.group.scale.setScalar(pulse);
+    r.torus.material.opacity=isNext?0.95:0.4;
+    r.disc.material.opacity=isNext?0.20:0.07;
+    r.torus.material.color.set(isNext?0x7fe3ff:0x9fb8c4);
+    r.torus.material.emissive.set(isNext?0x2f7fa0:0x1a3038);
+  }
+}
+
 // ============================================================
-//  メインループ(delta-time 正規化)
+//  メインループ(delta-time 1/30 クランプ)
 // ============================================================
 const clock=new THREE.Clock();
-let elapsed=0;
-function animate(){
-  requestAnimationFrame(animate);
-  const dt=Math.min(clock.getDelta(),0.05);
-  elapsed+=dt;
-  switch(state){
-    case 'intro': stateTimer+=dt; updateCamera(dt,true); if(stateTimer>(stageWind?3.4:1.8))startLights(); break;
-    case 'lights': updateCamera(dt,true); break;
-    case 'slide': updateSlide(dt); break;
-    case 'fly': updateFly(dt); break;
-    case 'landed': updateLanded(dt); break;
-    default: updateCamera(dt,false);
-  }
-  updatePetals(dt,elapsed); updateDust(dt);
+let elapsed=0, frames=0;
 
-  blobShadow.position.set(plane.position.x,0.05,plane.position.z);
+function step(dt){
+  elapsed+=dt; frames++;
+  switch(state){
+    case 'title':  updateRampCamera(dt,false); break;
+    case 'intro':  stateTimer+=dt; updateRampCamera(dt,false); if(stateTimer>(stageWind?3.4:1.8))startLights(); break;
+    case 'lights': updateRampCamera(dt,false); break;
+    case 'slide':  updateSlide(dt); break;
+    case 'fly':    updateFly(dt); break;
+    case 'landed': updateLanded(dt); break;
+    default:       updateCamera(dt,false);
+  }
+  updatePetals(dt,elapsed); updateDust(dt); updateSparkles(dt); updateAirflow(dt); updateRings(dt);
+
+  blobShadow.position.set(plane.position.x,Y_SHADOW,plane.position.z);
   const alt=Math.max(0,plane.position.y-1);
   blobShadow.material.opacity=THREE.MathUtils.clamp(0.4-alt*0.003,0.06,0.4);
   const ss=1.6+alt*0.018; blobShadow.scale.set(ss,ss,1);
@@ -882,16 +1305,75 @@ function animate(){
   if(state==='slide'||state==='fly'||state==='landed'){
     let extra='';
     if(state==='fly'){
-      const pb=scoreForPosition(predRing.position.x,predRing.position.z);
-      extra=`<br><span id="predBadge">よそう ${pb?pb.pts+'てん':'エリア外'}</span>`;
+      const nr2=nextRing();
+      if(nr2){
+        const d=Math.abs(nr2.z-plane.position.z);
+        extra+=`<br>つぎの わっか ${d.toFixed(0)} m`;
+      }
+      extra+=`<br><span id="predBadge">よそう ${displayedBand?displayedBand.pts+'てん':'エリア外'}</span>`;
     }
     hud.innerHTML=`はやさ ${(speed*3.6).toFixed(0)} km/h<br>たかさ ${Math.max(0,plane.position.y-1).toFixed(0)} m${extra}`;
   } else if(state==='intro'||state==='lights'){
     hud.innerHTML=stageWind?`かぜ: ${stageWind.jp}から`:'かぜ: なし';
   }
+  if(state==='fly'||state==='slide'||state==='landed'){
+    ringHud.innerHTML=`わっか<br><span class="big">${ringsTaken} / ${RING_COUNT}</span>`;
+    ringHud.style.display='block';
+  } else ringHud.style.display='none';
+}
 
+function animate(){
+  requestAnimationFrame(animate);
+  const dt=Math.min(clock.getDelta(), 1/30); // 120Hz ProMotion対応
+  step(dt);
   renderer.render(scene,camera);
 }
+
+// ============================================================
+//  タイトル画面の初期配置(台の上に機体を置いてランプ全景を見せる)
+// ============================================================
+{
+  const p0=rampCurve.getPointAt(0);
+  plane.position.copy(p0).add(new THREE.Vector3(0,1.1,2));
+  const t0=rampCurve.getTangentAt(0);
+  yaw=Math.atan2(-t0.x,-t0.z); pitch=Math.asin(THREE.MathUtils.clamp(t0.y,-1,1)); bank=0;
+  slideS=0; applyPlaneTransform(); updateRampCamera(0,true);
+}
+
+// ============================================================
+//  テストフック
+// ============================================================
+window.__game = {
+  THREE, scene, camera, plane, BANDS,
+  get state(){ return state; },
+  get stage(){ return currentStage; },
+  get elapsed(){ return elapsed; },
+  get frames(){ return frames; },
+  get speed(){ return speed; },
+  get slideS(){ return slideS; },
+  get displayedBand(){ return displayedBand; },
+  get ringsTaken(){ return ringsTaken; },
+  get rings(){ return ringObjs.map(r=>({x:r.x,y:r.y,z:r.z,taken:r.taken,visible:r.group.visible})); },
+  get bonusIndex(){ return bonusIndex; },
+  COL_X, COL_HALF_W, RING_HIT_R, RING_COUNT, RING_PTS, PITCH_UP_MAX,
+  get scores(){ return stageScores.slice(); },
+  api:{
+    start(){ startStage(0); },
+    startStage(i){ startStage(i); },
+    // 外部から操作入力を差し込む(nullで解除)
+    setControl(x,y){ testControl = (x===null) ? null : {x:x||0,y:Math.min(y||0,PITCH_UP_MAX)}; },
+    // 信号待ちを飛ばして滑走開始
+    forceSlide(){ lightsToken++; lightsEl.style.display='none'; goText.style.display='none'; showMsg('',''); state='slide'; slideS=0; slideV=9; },
+    // 固定dtでnステップ進める(レンダリングなし)
+    tick(n,dt){ for(let i=0;i<(n||1);i++) step(dt||1/60); },
+    camPos(){ return camera.position.clone(); },
+    rampSurfaceY,
+    rampLen(){ return rampLen; },
+    predictLanding, scoreForPosition, zonePoints,
+    generateRings, refreshBands,
+    profiles(){ return {base:PROF_BASE, max:PROF_MAX}; },
+  }
+};
 
 showPanel('titlePanel'); showMsg('','');
 animate();
